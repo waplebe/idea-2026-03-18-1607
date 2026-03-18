@@ -1,0 +1,277 @@
+---FILE: README.md
+# Simple Task Manager API & Web App
+
+**Description:**
+
+This project provides a simple task management API and a corresponding web application. It allows users to create, read, update, and delete tasks. The backend is built using FastAPI, providing a fast and modern API. The frontend is a basic HTML/CSS/JavaScript application for interacting with the API.
+
+**Why it's useful:**
+
+This project demonstrates a full-stack web application using a popular Python framework (FastAPI) and a simple frontend. It's a good starting point for learning web development, API design, and database interaction.  It's a practical example of a task management system, which is a common need for individuals and teams.
+
+**Installation & Setup:**
+
+1.  **Clone the repository:**
+    ```bash
+    git clone https://github.com/your-username/simple-task-manager.git
+    cd simple-task-manager
+    ```
+
+2.  **Set up the environment:**
+    ```bash
+    python -m venv venv
+    source venv/bin/activate  # Linux/macOS
+    # venv\Scripts\activate  # Windows
+    ```
+
+3.  **Install dependencies:**
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+4.  **Set up environment variables:**
+    Create a `.env.example` file in the root directory and populate it with the following (replace with your actual values):
+
+    ```
+    DATABASE_URL=sqlite:///tasks.db
+    ```
+
+5.  **Run the backend:**
+    ```bash
+    uvicorn app:app --reload
+    ```
+
+6.  **Run the frontend:**
+    ```bash
+    python frontend/index.js
+    ```
+
+    Open your web browser and navigate to `http://localhost:5000`.
+
+**API Endpoints:**
+
+*   `GET /tasks`: Retrieves all tasks.
+*   `POST /tasks`: Creates a new task.  Request body: `{ "title": "Task Title", "description": "Task Description" }`
+*   `GET /tasks/{id}`: Retrieves a specific task by ID.
+*   `PUT /tasks/{id}`: Updates a specific task by ID. Request body: `{ "title": "New Title", "description": "New Description" }`
+*   `DELETE /tasks/{id}`: Deletes a specific task by ID.
+
+**Examples:**
+
+*   **Create a task:**
+    `POST /tasks` with body: `{"title": "Grocery Shopping", "description": "Buy milk, eggs, and bread"}`
+*   **Get all tasks:**
+    `GET /tasks`
+*   **Update a task:**
+    `PUT /tasks/1` with body: `{"title": "Grocery Shopping", "description": "Buy milk, eggs, and bread - organic"}`
+
+**License:**
+
+MIT License
+
+---FILE: app.py
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from typing import List
+
+app = FastAPI()
+
+DATABASE_URL = "sqlite:///tasks.db"
+
+# Data model for a task
+class Task(BaseModel):
+    id: int
+    title: str
+    description: str
+
+# In-memory task storage (replace with a database for production)
+tasks = []
+next_id = 1
+
+# Create a task
+@app.post("/tasks/", response_model=Task, status_code=201)
+def create_task(task: Task):
+    global next_id
+    task.id = next_id
+    tasks.append(task)
+    next_id += 1
+    return task
+
+# Get all tasks
+@app.get("/tasks/", response_model=List[Task])
+def read_tasks():
+    return tasks
+
+# Get a specific task by ID
+@app.get("/tasks/{id}", response_model=Task)
+def read_task(id: int):
+    for task in tasks:
+        if task.id == id:
+            return task
+    raise HTTPException(status_code=404, detail="Task not found")
+
+# Update a specific task by ID
+@app.put("/tasks/{id}", response_model=Task)
+def update_task(id: int, task: Task):
+    for i, t in enumerate(tasks):
+        if t.id == id:
+            task.id = id
+            tasks[i] = task
+            return task
+    raise HTTPException(status_code=404, detail="Task not found")
+
+# Delete a specific task by ID
+@app.delete("/tasks/{id}")
+def delete_task(id: int):
+    for i, task in enumerate(tasks):
+        if task.id == id:
+            del tasks[i]
+            return {"message": "Task deleted"}
+    raise HTTPException(status_code=404, detail="Task not found")
+---FILE: frontend/index.js
+// frontend/index.js
+const taskIdInput = document.getElementById('taskId');
+const titleInput = document.getElementById('title');
+const descriptionInput = document.getElementById('description');
+const createButton = document.getElementById('create');
+const listTasksButton = document.getElementById('listTasks');
+const updateTaskButton = document.getElementById('update');
+const deleteTaskButton = document.getElementById('delete');
+
+let currentTaskId = null;
+
+async function fetchTasks() {
+    const response = await fetch('http://localhost:8000/tasks/');
+    const tasks = await response.json();
+    renderTasks(tasks);
+}
+
+function renderTasks(tasks) {
+    const taskList = document.getElementById('taskList');
+    taskList.innerHTML = '';
+
+    tasks.forEach(task => {
+        const listItem = document.createElement('li');
+        listItem.textContent = `${task.title} - ${task.description}`;
+        taskList.appendChild(listItem);
+    });
+}
+
+createButton.addEventListener('click', async () => {
+    const task = {
+        title: titleInput.value,
+        description: descriptionInput.value
+    };
+
+    const response = await fetch('http://localhost:8000/tasks/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(task)
+    });
+
+    if (response.ok) {
+        fetchTasks();
+        titleInput.value = '';
+        descriptionInput.value = '';
+    }
+});
+
+listTasksButton.addEventListener('click', fetchTasks);
+
+updateTaskButton.addEventListener('click', async () => {
+    if (currentTaskId) {
+        const task = {
+            title: titleInput.value,
+            description: descriptionInput.value
+        };
+
+        const response = await fetch(`http://localhost:8000/tasks/${currentTaskId}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(task)
+        });
+
+        if (response.ok) {
+            fetchTasks();
+            titleInput.value = '';
+            descriptionInput.value = '';
+            currentTaskId = null;
+        }
+    }
+});
+
+deleteTaskButton.addEventListener('click', async () => {
+    if (currentTaskId) {
+        const response = await fetch(`http://localhost:8000/tasks/${currentTaskId}`, {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            fetchTasks();
+            currentTaskId = null;
+        }
+    }
+});
+
+// Handle click on a task item to update/delete
+document.getElementById('taskList').addEventListener('click', (event) => {
+    if (event.target.tagName === 'LI') {
+        const taskId = parseInt(event.target.id);
+        currentTaskId = taskId;
+        titleInput.value = document.getElementById('task-' + taskId + '-title').textContent;
+        descriptionInput.value = document.getElementById('task-' + taskId + '-description').textContent;
+    }
+});
+---FILE: requirements.txt
+fastapi
+uvicorn
+pydantic
+---FILE: .gitignore
+__pycache__
+*.pyc
+*.pyo
+*.swp
+.env
+.env.example
+venv/
+**/tests/**
+---FILE: .env.example
+DATABASE_URL=sqlite:///tasks.db
+---FILE: config.py
+# config.py
+import os
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///tasks.db")
+---FILE: tests/test_app.py
+# tests/test_app.py
+import pytest
+from fastapi.test import APITestClient
+from app import app
+
+@pytest.mark.asyncio
+async def test_create_task():
+    client = APITestClient(app)
+    task_data = {"title": "Test Task", "description": "Test Description"}
+    response = await client.post("/tasks/", json=task_data)
+    assert response.status_code == 201
+    assert response.json() == task_data
+
+@pytest.mark.asyncio
+async def test_read_tasks():
+    client = APITestClient(app)
+    response = await client.get("/tasks/")
+    assert response.status_code == 200
+    assert len(response.json()) > 0
+
+@pytest.mark.asyncio
+async def test_read_task():
+    client = APITestClient(app)
+    task_data = {"title": "Test Task", "description": "Test Description"}
+    response1 = await client.post("/tasks/", json=task_data)
+    assert response1.status_code == 201
+    task_id = response1.json()["id"]
+    respo
